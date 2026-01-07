@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VidP - Dashboard Cloud</title>
+    <style>
+        :root {
+            --bg-color: #1a1a2e;
+            --card-bg: #16213e;
+            --text-main: #e94560;
+            --text-light: #f1f1f1;
+            --success: #0f3460;
+            --accent: #533483;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-light);
+            margin: 0;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+            border-bottom: 2px solid var(--text-main);
+            padding-bottom: 20px;
+        }
+
+        h1 { color: var(--text-main); margin: 0; font-size: 2.5rem; }
+        p.subtitle { color: #ccc; margin-top: 5px; }
+
+        /* Grille des vidéos */
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 25px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* Carte Vidéo */
+        .video-card {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            transition: transform 0.3s ease;
+            border: 1px solid #2a2a4e;
+        }
+
+        .video-card:hover {
+            transform: translateY(-5px);
+            border-color: var(--text-main);
+        }
+
+        .video-content { padding: 20px; }
+
+        .status-badge {
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .status-processed { background-color: #28a745; color: white; }
+        .status-processing { background-color: #ffc107; color: black; }
+        .status-queued { background-color: #6c757d; color: white; }
+
+        h3 { margin-top: 0; color: #fff; font-size: 1.2rem; }
+        
+        .meta-info {
+            font-size: 0.9rem;
+            color: #bbb;
+            margin: 5px 0;
+            line-height: 1.4;
+        }
+
+        .tags { margin-top: 10px; }
+        .tag {
+            background-color: var(--accent);
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            margin-right: 5px;
+        }
+
+        video {
+            width: 100%;
+            height: auto;
+            border-bottom: 1px solid #333;
+            display: block;
+            background: #000;
+        }
+
+        .placeholder-video {
+            height: 200px;
+            background: repeating-linear-gradient(45deg, #16213e, #16213e 10px, #0f3460 10px, #0f3460 20px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #aaa;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>VidP Viewer</h1>
+        <p class="subtitle">Interface de Visualisation du Pipeline Cloud</p>
+    </header>
+
+    <div id="app" class="grid-container">
+        <p style="text-align:center; width:100%;">Chargement des données...</p>
+    </div>
+
+    <script>
+        async function loadVideos() {
+            try {
+                const response = await fetch('/api/videos');
+                const videos = await response.json();
+                const container = document.getElementById('app');
+                container.innerHTML = ''; // Vider le loader
+
+                videos.forEach(video => {
+                    const isProcessed = video.status === 'Processed';
+                    const badgeClass = `status-${video.status.toLowerCase()}`;
+                    
+                    // Gestion de l'affichage des animaux (tags)
+                    let animalsHtml = '';
+                    if (video.metadata && video.metadata.animals_detected) {
+                        video.metadata.animals_detected.forEach(animal => {
+                            animalsHtml += `<span class="tag">${animal}</span>`;
+                        });
+                    }
+
+                    // Lecteur vidéo OU Placeholder
+                    let mediaContent = '';
+                    if (isProcessed) {
+                        // FastAPI sert les fichiers statiques via /static/videos/...
+                        mediaContent = `
+                            <video controls poster="">
+                                <source src="/static/videos/${video.filename}" type="video/mp4">
+                                Votre navigateur ne supporte pas la vidéo.
+                            </video>`;
+                    } else {
+                        mediaContent = `<div class="placeholder-video">Traitement en cours...</div>`;
+                    }
+
+                    const card = `
+                        <div class="video-card">
+                            ${mediaContent}
+                            <div class="video-content">
+                                <span class="status-badge ${badgeClass}">${video.status}</span>
+                                <h3>${video.filename}</h3>
+                                
+                                ${isProcessed ? `
+                                    <div class="meta-info">
+                                        <strong>Langue:</strong> ${video.metadata.language || 'N/A'}<br>
+                                        <strong>Résolution:</strong> ${video.metadata.resolution || 'N/A'}
+                                    </div>
+                                    <div class="tags">
+                                        ${animalsHtml}
+                                    </div>
+                                ` : `
+                                    <div class="meta-info">
+                                        <em>${video.metadata.step || 'En attente...'}</em>
+                                    </div>
+                                `}
+                            </div>
+                        </div>
+                    `;
+                    container.innerHTML += card;
+                });
+            } catch (error) {
+                console.error('Erreur:', error);
+                document.getElementById('app').innerHTML = '<p style="color:red">Erreur de chargement des données API.</p>';
+            }
+        }
+
+        // Charger les vidéos au démarrage
+        loadVideos();
+        // Rafraîchir toutes les 5 secondes (simulation de temps réel)
+        setInterval(loadVideos, 5000);
+    </script>
+</body>
+</html>
